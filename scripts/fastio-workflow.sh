@@ -3,7 +3,10 @@ set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FASTIO_CMAKE="$PROJECT_ROOT/micropython.cmake"
+
 MICROPYTHON_ROOT="${MICROPYTHON_ROOT:-/tmp/micropython}"
+MICROPYTHON_REPO="${MICROPYTHON_REPO:-https://github.com/vickyleu/micropython.git}"
+MICROPYTHON_BRANCH="${MICROPYTHON_BRANCH:-course/idf6-esp32s3}"
 BOARD="${BOARD:-ESP32_GENERIC_S3}"
 PORT="${PORT:-/dev/ttyACM0}"
 BAUD="${BAUD:-460800}"
@@ -13,6 +16,18 @@ FLASH_SIZE="${FLASH_SIZE:-4MB}"
 FLASH_FREQ="${FLASH_FREQ:-80m}"
 FIRMWARE_DIR="${FIRMWARE_DIR:-$PROJECT_ROOT/firmware}"
 SCRIPT_FILE="${SCRIPT_FILE:-$PROJECT_ROOT/main.py}"
+IDF_PATH="${IDF_PATH:-$HOME/.espressif/esp-idf/v6.0}"
+IDF_EXPORT_SH="${IDF_EXPORT_SH:-$IDF_PATH/export.sh}"
+
+if [ -x /usr/bin/python3 ]; then
+  HOST_PYTHON_DEFAULT="/usr/bin/python3"
+else
+  HOST_PYTHON_DEFAULT="$(command -v python3)"
+fi
+HOST_PYTHON="${HOST_PYTHON:-${PYTHON:-$HOST_PYTHON_DEFAULT}}"
+ESPTOOL="${ESPTOOL:-$HOST_PYTHON -m esptool}"
+MPREMOTE="${MPREMOTE:-$HOST_PYTHON -m mpremote}"
+
 BOOTLOADER_OFFSET="0x0"
 PARTITION_OFFSET="0x8000"
 FIRMWARE_OFFSET="0x10000"
@@ -20,14 +35,12 @@ FIRMWARE_OFFSET="0x10000"
 MP_ROOT="$MICROPYTHON_ROOT"
 MP_PORTS_DIR="$MP_ROOT/ports/esp32"
 BUILD_DIR="$MP_PORTS_DIR/build-$BOARD"
-
-PYTHON="${PYTHON:-python3}"
-ESPTOOL="${ESPTOOL:-$PYTHON -m esptool}"
-
 BOOT_SRC_DEFAULT="$BUILD_DIR/bootloader/bootloader.bin"
 PART_SRC_DEFAULT="$BUILD_DIR/partition-table/partition-table.bin"
 PART_SRC_ALT="$BUILD_DIR/partition_table/partition-table.bin"
 FIRMWARE_SRC="$BUILD_DIR/micropython.bin"
+IDF_LOG_FILE="${TMPDIR:-/tmp}/fastio-idf-export.log"
+IDF_ENV_READY="0"
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -36,14 +49,29 @@ need_cmd() {
   }
 }
 
-check_prereq() {
-  need_cmd "$PYTHON"
-  if ! "$PYTHON" -m esptool version >/dev/null 2>&1; then
-    echo "缺少 esptool，请先执行: python3 -m pip install esptool mpremote" >&2
+need_file_executable() {
+  if [ ! -x "$1" ]; then
+    echo "不可执行或不存在: $1" >&2
     exit 1
   fi
-  if ! "$PYTHON" -m mpremote --help >/dev/null 2>&1; then
-    echo "缺少 mpremote，请先执行: python3 -m pip install esptool mpremote" >&2
+}
+
+run_host_python_module() {
+  "$HOST_PYTHON" -m "$@"
+}
+
+check_prereq() {
+  need_file_executable "$HOST_PYTHON"
+  need_cmd git
+  need_cmd make
+
+  if ! run_host_python_module esptool version >/dev/null 2>&1; then
+    echo "缺少 esptool，请先执行: $HOST_PYTHON -m pip install --user esptool mpremote" >&2
+    exit 1
+  fi
+
+  if ! run_host_python_module mpremote --help >/dev/null 2>&1; then
+    echo "缺少 mpremote，请先执行: $HOST_PYTHON -m pip install --user esptool mpremote" >&2
     exit 1
   fi
 }
@@ -57,35 +85,88 @@ require_port() {
 }
 
 ensure_micropython() {
-  if [ ! -d "$MP_ROOT" ] || [ ! -d "$MP_PORTS_DIR" ]; then
-    echo "未找到 MicroPython 工程: $MP_ROOT" >&2
-    echo "请先准备本地路径：MICROPYTHON_ROOT=/path/to/micropython" >&2
+  if [ ! -d "$MP_ROOT/.git" ]; then
+    if [ -e "$MP_ROOT" ] && [ ! -d "$MP_ROOT/.git" ]; then
+      echo "目标路径已存在但不是 git 仓库: $MP_ROOT" >&2
+      exit 1
+    fi
+    echo "准备 MicroPython fork: $MICROPYTHON_REPO#$MICROPYTHON_BRANCH -> $MP_ROOT"
+    git clone --depth 1 --branch "$MICROPYTHON_BRANCH" "$MICROPYTHON_REPO" "$MP_ROOT"
+  fi
+
+  if [ ! -d "$MP_PORTS_DIR" ]; then
+    echo "无效的 MicroPython ESP32 端口目录: $MP_PORTS_DIR" >&2
     exit 1
   fi
+
+  local current_branch
+  current_branch="$(git -C "$MP_ROOT" branch --show-current 2>/dev/null || true)"
+  if [ "$current_branch" != "$MICROPYTHON_BRANCH" ]; then
+    if [ -n "$(git -C "$MP_ROOT" status --porcelain)" ]; then
+      echo "MicroPython 工作树不干净，无法自动切换到分支: $MICROPYTHON_BRANCH" >&2
+      echo "请先清理或手动切换：$MP_ROOT" >&2
+      exit 1
+    fi
+    git -C "$MP_ROOT" fetch --depth 1 origin "$MICROPYTHON_BRANCH"
+    git -C "$MP_ROOT" checkout "$MICROPYTHON_BRANCH"
+  fi
+}
+
+ensure_idf() {
+  if [ "$IDF_ENV_READY" = "1" ]; then
+    return
+  fi
+
+  if [ ! -f "$IDF_EXPORT_SH" ]; then
+    echo "未找到 ESP-IDF 环境脚本: $IDF_EXPORT_SH" >&2
+    echo "请安装 ESP-IDF 6.0，或通过 IDF_PATH=/path/to/esp-idf/v6.0 指定路径" >&2
+    exit 1
+  fi
+
+  if ! source "$IDF_EXPORT_SH" >"$IDF_LOG_FILE" 2>&1; then
+    echo "加载 ESP-IDF 环境失败: $IDF_EXPORT_SH" >&2
+    echo "日志: $IDF_LOG_FILE" >&2
+    tail -n 40 "$IDF_LOG_FILE" >&2 || true
+    exit 1
+  fi
+
+  if ! command -v idf.py >/dev/null 2>&1; then
+    echo "ESP-IDF 环境加载后仍未找到 idf.py" >&2
+    echo "日志: $IDF_LOG_FILE" >&2
+    exit 1
+  fi
+
+  IDF_ENV_READY="1"
+}
+
+prepare_micropython() {
+  ensure_micropython
+  ensure_idf
+  make -C "$MP_PORTS_DIR" BOARD="$BOARD" submodules
 }
 
 collect_firmware() {
   mkdir -p "$FIRMWARE_DIR"
 
-  BOOT_SRC="$BOOT_SRC_DEFAULT"
-  PART_SRC="$PART_SRC_DEFAULT"
-  if [ ! -f "$PART_SRC" ]; then
-    PART_SRC="$PART_SRC_ALT"
+  local boot_src="$BOOT_SRC_DEFAULT"
+  local part_src="$PART_SRC_DEFAULT"
+  if [ ! -f "$part_src" ]; then
+    part_src="$PART_SRC_ALT"
   fi
 
-  if [ ! -f "$BOOT_SRC" ] || [ ! -f "$PART_SRC" ] || [ ! -f "$FIRMWARE_SRC" ]; then
+  if [ ! -f "$boot_src" ] || [ ! -f "$part_src" ] || [ ! -f "$FIRMWARE_SRC" ]; then
     echo "编译产物不存在，先执行构建：make build" >&2
     exit 1
   fi
 
-  cp "$BOOT_SRC" "$FIRMWARE_DIR/bootloader.bin"
-  cp "$PART_SRC" "$FIRMWARE_DIR/partition-table.bin"
+  cp "$boot_src" "$FIRMWARE_DIR/bootloader.bin"
+  cp "$part_src" "$FIRMWARE_DIR/partition-table.bin"
   cp "$FIRMWARE_SRC" "$FIRMWARE_DIR/micropython.bin"
   echo "固件已同步到：$FIRMWARE_DIR"
 }
 
 build_firmware() {
-  ensure_micropython
+  prepare_micropython
   make -C "$MP_PORTS_DIR" BOARD="$BOARD" USER_C_MODULES="$FASTIO_CMAKE"
 }
 
@@ -118,17 +199,17 @@ upload_script() {
     echo "找不到脚本文件：$script_path" >&2
     exit 1
   fi
-  "$PYTHON" -m mpremote connect "$PORT" fs cp "$script_path" :main.py
+  $MPREMOTE connect "$PORT" fs cp "$script_path" :main.py
 }
 
 repl_board() {
   require_port
-  "$PYTHON" -m mpremote connect "$PORT" repl
+  $MPREMOTE connect "$PORT" repl
 }
 
 reset_board() {
   require_port
-  "$PYTHON" -m mpremote connect "$PORT" reset
+  $MPREMOTE connect "$PORT" reset
 }
 
 list_ports() {
@@ -136,7 +217,7 @@ list_ports() {
 }
 
 clean_build() {
-  ensure_micropython
+  prepare_micropython
   make -C "$MP_PORTS_DIR" BOARD="$BOARD" clean
 }
 
@@ -146,8 +227,14 @@ clean_firmware() {
 
 help() {
   echo "fastio 本地工作流脚本"
-  echo "使用示例:"
-  echo "  PORT=/dev/ttyACM0 BOARD=ESP32_GENERIC_S3 MICROPYTHON_ROOT=/tmp/micropython $0 build"
+  echo "默认行为："
+  echo "  - 自动使用 MicroPython fork: $MICROPYTHON_REPO#$MICROPYTHON_BRANCH"
+  echo "  - 缺少本地源码时自动 clone 到: $MICROPYTHON_ROOT"
+  echo "  - 默认尝试加载 ESP-IDF: $IDF_EXPORT_SH"
+  echo "  - 主机 Python 默认使用: $HOST_PYTHON"
+  echo
+  echo "常用命令："
+  echo "  $0 prepare"
   echo "  $0 build"
   echo "  $0 firmware"
   echo "  $0 flash"
@@ -165,6 +252,10 @@ case "${1:-}" in
     ;;
   check)
     check_prereq
+    ;;
+  prepare)
+    check_prereq
+    prepare_micropython
     ;;
   build)
     check_prereq
@@ -213,17 +304,19 @@ case "${1:-}" in
     list_ports
     ;;
   clean)
+    check_prereq
     clean_build
     ;;
   clean-firmware)
     clean_firmware
     ;;
   clean-all)
+    check_prereq
     clean_build
     clean_firmware
     ;;
   *)
-    echo "参数错误：$1" >&2
+    echo "参数错误：${1:-}" >&2
     help
     exit 1
     ;;

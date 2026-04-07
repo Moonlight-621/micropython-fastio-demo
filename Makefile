@@ -11,20 +11,27 @@ FLASH_FREQ ?= 80m
 FLASH_MODE ?= dio
 
 MICROPYTHON_ROOT ?= /tmp/micropython
+MICROPYTHON_REPO ?= https://github.com/vickyleu/micropython.git
+MICROPYTHON_BRANCH ?= course/idf6-esp32s3
+IDF_PATH ?= $(HOME)/.espressif/esp-idf/v6.0
+HOST_PYTHON ?= /usr/bin/python3
 FIRMWARE_DIR ?= firmware
 SCRIPT_FILE ?= main.py
 
 WORKFLOW ?= scripts/fastio-workflow.sh
 
-export PORT BOARD BAUD FLASH_CHIP FLASH_SIZE FLASH_FREQ FLASH_MODE MICROPYTHON_ROOT FIRMWARE_DIR SCRIPT_FILE
+export PORT BOARD BAUD FLASH_CHIP FLASH_SIZE FLASH_FREQ FLASH_MODE MICROPYTHON_ROOT MICROPYTHON_REPO MICROPYTHON_BRANCH IDF_PATH HOST_PYTHON FIRMWARE_DIR SCRIPT_FILE
 
-.PHONY: help check build firmware flash erase upload upload-main upload-script repl reset ports clean clean-firmware clean-all pipeline run
+.PHONY: help check prepare build firmware flash erase upload upload-main upload-script repl reset ports clean clean-firmware clean-all pipeline run
 
 help:
 	@$(WORKFLOW) help
 
 check:
 	@$(WORKFLOW) check
+
+prepare:
+	@$(WORKFLOW) prepare
 
 build:
 	@$(WORKFLOW) build
