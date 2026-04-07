@@ -3,10 +3,10 @@
 SHELL := /bin/bash
 
 PORT ?= /dev/ttyACM0
-BOARD ?= ESP32_GENERIC_S3
+BOARD ?= ESP32_GENERIC_P4
 BAUD ?= 460800
-FLASH_CHIP ?= esp32s3
-FLASH_SIZE ?= 4MB
+FLASH_CHIP ?= esp32p4
+FLASH_SIZE ?= 16MB
 FLASH_FREQ ?= 80m
 FLASH_MODE ?= dio
 
@@ -22,7 +22,7 @@ WORKFLOW ?= scripts/fastio-workflow.sh
 
 export PORT BOARD BAUD FLASH_CHIP FLASH_SIZE FLASH_FREQ FLASH_MODE MICROPYTHON_ROOT MICROPYTHON_REPO MICROPYTHON_BRANCH IDF_PATH HOST_PYTHON FIRMWARE_DIR SCRIPT_FILE
 
-.PHONY: help check prepare build firmware flash erase upload upload-main upload-script repl reset ports clean clean-firmware clean-all pipeline run
+.PHONY: help check prepare build firmware flash erase upload upload-main upload-script repl reset ports clean clean-firmware clean-all pipeline run prepare-s3 build-s3 firmware-s3 flash-s3 pipeline-s3 run-s3
 
 help:
 	@$(WORKFLOW) help
@@ -81,3 +81,21 @@ pipeline:
 
 run:
 	@$(WORKFLOW) run
+
+prepare-s3:
+	@BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB $(WORKFLOW) prepare
+
+build-s3:
+	@BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB $(WORKFLOW) build
+
+firmware-s3:
+	@BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB $(WORKFLOW) firmware
+
+flash-s3:
+	@BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB $(WORKFLOW) flash
+
+pipeline-s3:
+	@BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB $(WORKFLOW) pipeline
+
+run-s3:
+	@BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB $(WORKFLOW) run

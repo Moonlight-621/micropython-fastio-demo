@@ -1,39 +1,32 @@
 # MicroPython FastIO 流程教程
 
-## 默认约定
+## 默认目标
 
-- 仓库目录：`/home/vickyleu/Developer/Github/micropython-fastio-demo`
-- MicroPython fork：`https://github.com/vickyleu/micropython.git`
-- 分支：`course/idf6-esp32s3`
-- 本地源码目录：`/tmp/micropython`
-- 开发板目标：`ESP32_GENERIC_S3`
-- ESP-IDF：`/home/vickyleu/.espressif/esp-idf/v6.0`
+- 默认板子：`ESP32_GENERIC_P4`
+- 默认芯片：`esp32p4`
+- 默认 Flash：`16MB`
+- 默认 bootloader offset：`0x2000`
 - 默认串口：`/dev/ttyACM0`
-- 唯一上板入口：`main.py`
+- 默认本地 MicroPython：`/tmp/micropython`
+- 默认 fork：`https://github.com/vickyleu/micropython.git`
+- 默认分支：`course/idf6-esp32s3`
+- 默认 IDF：`/home/vickyleu/.espressif/esp-idf/v6.0`
+- 上板入口：`main.py`
 
-## 先装工具
+## 1. 安装工具
 
 ```bash
 /usr/bin/python3 -m pip install --user esptool mpremote
 ```
 
-## 1. 准备环境
-
-脚本会自动做这些事：
-
-- 如果 `/tmp/micropython` 不存在，自动 clone 你的 fork
-- 自动使用分支 `course/idf6-esp32s3`
-- 自动加载 `ESP-IDF 6.0`
-- build 前自动执行 `submodules`
-
-先执行一次：
+## 2. 准备环境
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make prepare
 ```
 
-如果你的 MicroPython 或 IDF 不在默认位置，用环境变量覆盖：
+自定义路径：
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
@@ -42,56 +35,41 @@ IDF_PATH=/your/esp-idf/v6.0 \
 make prepare
 ```
 
-## 2. 编译固件
+## 3. 编译 P4
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make build
 ```
 
-如果要显式指定路径：
-
-```bash
-cd /home/vickyleu/Developer/Github/micropython-fastio-demo
-MICROPYTHON_ROOT=/tmp/micropython \
-IDF_PATH=/home/vickyleu/.espressif/esp-idf/v6.0 \
-BOARD=ESP32_GENERIC_S3 \
-make build
-```
-
-## 3. 提取固件到 `firmware/`
+## 4. 提取固件
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make firmware
 ```
 
-生成后目录里有：
+生成文件：
 
 - `firmware/bootloader.bin`
 - `firmware/partition-table.bin`
 - `firmware/micropython.bin`
 
-## 4. 查串口
+## 5. 查串口
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make ports
 ```
 
-常见结果：
-
-- `/dev/ttyACM0`
-- `/dev/ttyUSB0`
-
-## 5. 烧录固件
+## 6. 烧录 P4
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make flash PORT=/dev/ttyACM0
 ```
 
-如果要先整片擦除：
+整片擦除：
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
@@ -99,7 +77,7 @@ make erase PORT=/dev/ttyACM0
 make flash PORT=/dev/ttyACM0
 ```
 
-## 6. 上传 `main.py`
+## 7. 上传 `main.py`
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
@@ -113,57 +91,57 @@ cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make upload-script PORT=/dev/ttyACM0 SCRIPT_FILE=foo.py
 ```
 
-## 7. 打开 REPL
+## 8. 打开 REPL
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make repl PORT=/dev/ttyACM0
 ```
 
-退出 REPL：
+退出：`Ctrl+]`
 
-- `Ctrl+]`
+## 9. 一键全流程
 
-## 8. 一键全流程
-
-编译 + 烧录 + 上传：
+P4：
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make pipeline PORT=/dev/ttyACM0
 ```
 
-编译 + 烧录 + 上传 + 进入 REPL：
+P4 + REPL：
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make run PORT=/dev/ttyACM0
 ```
 
-## 9. 日常使用
+## 10. S3 兼容入口
 
-第一次上板：
-
-```bash
-cd /home/vickyleu/Developer/Github/micropython-fastio-demo
-make pipeline PORT=/dev/ttyACM0
-```
-
-平时只改 Python：
+编译 S3：
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
-make upload-main PORT=/dev/ttyACM0
+make build-s3
 ```
 
-需要串口调试：
+全流程 S3：
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
-make repl PORT=/dev/ttyACM0
+make pipeline-s3 PORT=/dev/ttyACM0
 ```
 
-## 10. 直接用脚本
+直接覆盖变量：
+
+```bash
+cd /home/vickyleu/Developer/Github/micropython-fastio-demo
+BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB make build
+```
+
+## 11. 直接用脚本
+
+P4：
 
 ```bash
 ./scripts/fastio-workflow.sh prepare
@@ -176,39 +154,54 @@ make repl PORT=/dev/ttyACM0
 ./scripts/fastio-workflow.sh run
 ```
 
-## 11. 常用变量
+S3：
+
+```bash
+BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 FLASH_SIZE=4MB ./scripts/fastio-workflow.sh build
+```
+
+## 12. 常用变量
 
 ```bash
 MICROPYTHON_ROOT=/tmp/micropython
 MICROPYTHON_REPO=https://github.com/vickyleu/micropython.git
 MICROPYTHON_BRANCH=course/idf6-esp32s3
 IDF_PATH=/home/vickyleu/.espressif/esp-idf/v6.0
-BOARD=ESP32_GENERIC_S3
+BOARD=ESP32_GENERIC_P4
+FLASH_CHIP=esp32p4
+FLASH_SIZE=16MB
 PORT=/dev/ttyACM0
 HOST_PYTHON=/usr/bin/python3
 ```
 
-## 12. 常见问题
+## 13. 当前已验证
 
-### `idf.py: command not found`
+- `make build` 默认已按 `ESP32_GENERIC_P4` 编译成功
+- 产物：`/tmp/micropython/ports/esp32/build-ESP32_GENERIC_P4/micropython.bin`
+- P4 当前编译后的真实烧录参数：
+  - `--chip esp32p4`
+  - `--flash-size 16MB`
+  - `0x2000 bootloader.bin`
+  - `0x8000 partition-table.bin`
+  - `0x10000 micropython.bin`
 
-`make prepare` 或 `make build` 会自动加载 `IDF_PATH`，先确认这个目录存在。
+## 14. 常见问题
 
-### `MICROPYTHON_ROOT` 不存在
+`idf.py: command not found`
 
-脚本会自动 clone；如果路径被别的文件占用了，先清掉那个路径。
+```bash
+make prepare
+```
 
-### `mpremote` 或 `esptool` 缺失
+`MICROPYTHON_ROOT` 不存在：脚本会自动 clone。
 
-执行：
+`mpremote` 或 `esptool` 缺失：
 
 ```bash
 /usr/bin/python3 -m pip install --user esptool mpremote
 ```
 
-### 找不到串口
-
-执行：
+找不到串口：
 
 ```bash
 make ports

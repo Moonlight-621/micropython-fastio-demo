@@ -7,17 +7,30 @@ FASTIO_CMAKE="$PROJECT_ROOT/micropython.cmake"
 MICROPYTHON_ROOT="${MICROPYTHON_ROOT:-/tmp/micropython}"
 MICROPYTHON_REPO="${MICROPYTHON_REPO:-https://github.com/vickyleu/micropython.git}"
 MICROPYTHON_BRANCH="${MICROPYTHON_BRANCH:-course/idf6-esp32s3}"
-BOARD="${BOARD:-ESP32_GENERIC_S3}"
+BOARD="${BOARD:-ESP32_GENERIC_P4}"
 PORT="${PORT:-/dev/ttyACM0}"
 BAUD="${BAUD:-460800}"
-FLASH_CHIP="${FLASH_CHIP:-esp32s3}"
+FLASH_CHIP="${FLASH_CHIP:-esp32p4}"
 FLASH_MODE="${FLASH_MODE:-dio}"
-FLASH_SIZE="${FLASH_SIZE:-4MB}"
 FLASH_FREQ="${FLASH_FREQ:-80m}"
 FIRMWARE_DIR="${FIRMWARE_DIR:-$PROJECT_ROOT/firmware}"
 SCRIPT_FILE="${SCRIPT_FILE:-$PROJECT_ROOT/main.py}"
 IDF_PATH="${IDF_PATH:-$HOME/.espressif/esp-idf/v6.0}"
 IDF_EXPORT_SH="${IDF_EXPORT_SH:-$IDF_PATH/export.sh}"
+
+if [ -z "${FLASH_SIZE:-}" ]; then
+  if [ "$FLASH_CHIP" = "esp32p4" ] || [ "$BOARD" = "ESP32_GENERIC_P4" ]; then
+    FLASH_SIZE="16MB"
+  else
+    FLASH_SIZE="4MB"
+  fi
+fi
+
+if [ "$FLASH_CHIP" = "esp32p4" ] || [ "$BOARD" = "ESP32_GENERIC_P4" ]; then
+  BOOTLOADER_OFFSET="0x2000"
+else
+  BOOTLOADER_OFFSET="0x0"
+fi
 
 if [ -x /usr/bin/python3 ]; then
   HOST_PYTHON_DEFAULT="/usr/bin/python3"
@@ -28,7 +41,6 @@ HOST_PYTHON="${HOST_PYTHON:-${PYTHON:-$HOST_PYTHON_DEFAULT}}"
 ESPTOOL="${ESPTOOL:-$HOST_PYTHON -m esptool}"
 MPREMOTE="${MPREMOTE:-$HOST_PYTHON -m mpremote}"
 
-BOOTLOADER_OFFSET="0x0"
 PARTITION_OFFSET="0x8000"
 FIRMWARE_OFFSET="0x10000"
 
@@ -232,6 +244,8 @@ help() {
   echo "  - 缺少本地源码时自动 clone 到: $MICROPYTHON_ROOT"
   echo "  - 默认尝试加载 ESP-IDF: $IDF_EXPORT_SH"
   echo "  - 主机 Python 默认使用: $HOST_PYTHON"
+  echo "  - 默认板级目标: $BOARD"
+  echo "  - 默认芯片: $FLASH_CHIP"
   echo
   echo "常用命令："
   echo "  $0 prepare"
@@ -244,6 +258,9 @@ help() {
   echo "  $0 repl"
   echo "  $0 reset"
   echo "  $0 ports"
+  echo
+  echo "S3 示例："
+  echo "  BOARD=ESP32_GENERIC_S3 FLASH_CHIP=esp32s3 $0 build"
 }
 
 case "${1:-}" in
