@@ -13,6 +13,11 @@
 - 默认 IDF：`/home/vickyleu/.espressif/esp-idf/v6.0`
 - 上板入口：`main.py`
 
+
+MICROPYTHON_ROOT=/home/zhangyue/mp/micropython \
+IDF_PATH=/home/zhangyue/.espressif/esp-idf/v6.0 \
+make prepare
+
 ## 1. 安装工具
 
 ```bash
@@ -23,15 +28,6 @@
 
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
-make prepare
-```
-
-自定义路径：
-
-```bash
-cd /home/vickyleu/Developer/Github/micropython-fastio-demo
-MICROPYTHON_ROOT=/your/micropython \
-IDF_PATH=/your/esp-idf/v6.0 \
 make prepare
 ```
 
@@ -89,6 +85,21 @@ make upload-main PORT=/dev/ttyACM0
 ```bash
 cd /home/vickyleu/Developer/Github/micropython-fastio-demo
 make upload-script PORT=/dev/ttyACM0 SCRIPT_FILE=foo.py
+
+#其他上传方法
+mpremote cp led.py :led.py
+mpremote cp demo/ss04_TOF_URAT.py :demo/ss04_TOF_URAT.py
+mpremote cp main.py :main.py
+
+#添加目录
+mpremote mkdir :demo
+
+#查看文件
+import os
+os.listdir('drivers')
+
+#删除文件
+mpremote rm demo/st7789.py
 ```
 
 ## 8. 打开 REPL

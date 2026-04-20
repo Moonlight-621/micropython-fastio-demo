@@ -46,6 +46,7 @@ FIRMWARE_OFFSET="0x10000"
 
 MP_ROOT="$MICROPYTHON_ROOT"
 MP_PORTS_DIR="$MP_ROOT/ports/esp32"
+LOCAL_BOARD_DIR="$PROJECT_ROOT/boards/$BOARD"
 BUILD_DIR="$MP_PORTS_DIR/build-$BOARD"
 BOOT_SRC_DEFAULT="$BUILD_DIR/bootloader/bootloader.bin"
 PART_SRC_DEFAULT="$BUILD_DIR/partition-table/partition-table.bin"
@@ -70,6 +71,32 @@ need_file_executable() {
 
 run_host_python_module() {
   "$HOST_PYTHON" -m "$@"
+}
+
+run_micropython_make() {
+  local make_args=(-C "$MP_PORTS_DIR")
+
+  if [ -d "$LOCAL_BOARD_DIR" ]; then
+    make_args+=("BOARD_DIR=$LOCAL_BOARD_DIR")
+  else
+    make_args+=("BOARD=$BOARD")
+  fi
+
+  make "${make_args[@]}" "$@"
+}
+
+reset_local_board_sdkconfig_cache() {
+  if [ ! -d "$LOCAL_BOARD_DIR" ]; then
+    return
+  fi
+
+  # Force IDF to regenerate sdkconfig from the repo-local board defaults
+  # instead of reusing a stale cached choice from an earlier build.
+  rm -f \
+    "$BUILD_DIR/sdkconfig" \
+    "$BUILD_DIR/sdkconfig.old" \
+    "$BUILD_DIR/submodules/sdkconfig" \
+    "$BUILD_DIR/submodules/sdkconfig.old"
 }
 
 check_prereq() {
@@ -154,7 +181,8 @@ ensure_idf() {
 prepare_micropython() {
   ensure_micropython
   ensure_idf
-  make -C "$MP_PORTS_DIR" BOARD="$BOARD" submodules
+  reset_local_board_sdkconfig_cache
+  run_micropython_make submodules
 }
 
 collect_firmware() {
@@ -179,7 +207,7 @@ collect_firmware() {
 
 build_firmware() {
   prepare_micropython
-  make -C "$MP_PORTS_DIR" BOARD="$BOARD" USER_C_MODULES="$FASTIO_CMAKE"
+  run_micropython_make "USER_C_MODULES=$FASTIO_CMAKE"
 }
 
 firmware() {
@@ -230,7 +258,7 @@ list_ports() {
 
 clean_build() {
   prepare_micropython
-  make -C "$MP_PORTS_DIR" BOARD="$BOARD" clean
+  run_micropython_make clean
 }
 
 clean_firmware() {
@@ -246,6 +274,9 @@ help() {
   echo "  - 主机 Python 默认使用: $HOST_PYTHON"
   echo "  - 默认板级目标: $BOARD"
   echo "  - 默认芯片: $FLASH_CHIP"
+  if [ -d "$LOCAL_BOARD_DIR" ]; then
+    echo "  - 使用当前仓库板级目录: $LOCAL_BOARD_DIR"
+  fi
   echo
   echo "常用命令："
   echo "  $0 prepare"
