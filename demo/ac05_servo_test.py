@@ -1,8 +1,16 @@
-# 高德诚舵机控制工具 - MicroPython for ESP32-P4
-# 硬件接线：
-# ESP32-P4 UART1 TX -> 舵机总线 RX
-# ESP32-P4 UART1 RX -> 舵机总线 TX
-# 共地！舵机单独供电！
+'''
+demo/ac05_servo_test.py
+
+高德诚舵机控制工具 - MicroPython for ESP32-P4
+硬件接线：
+    ESP32-P4 UART1 TX -> 舵机总线 RX
+    ESP32-P4 UART1 RX -> 舵机总线 TX
+    共地！舵机单独供电！
+#     servo1 = GdcServo(uart_num=1, tx=4, rx=3)
+#     servo2 = GdcServo(uart_num=2, tx=2, rx=1)
+#     servo3 = GdcServo(uart_num=3, tx=5, rx=8)
+#     servo4 = GdcServo(uart_num=4, tx=7, rx=6)
+'''
 
 import machine
 import time
@@ -175,66 +183,66 @@ class GdcServo:
         time.sleep_ms(200)
 
 
-def main():
-    print("=== 高德诚舵机控制器 ESP32-P4 ===")
+# def main():
+#     print("=== 高德诚舵机控制器 ESP32-P4 ===")
 
-    # 4 路 UART 独立配置（你随便改引脚）
-    servo1 = GdcServo(uart_num=1, tx=20, rx=21)
-    servo2 = GdcServo(uart_num=2, tx=22, rx=23)
-    servo3 = GdcServo(uart_num=3, tx=12, rx=13)
-    servo4 = GdcServo(uart_num=4, tx=26, rx=27)
+#     # 4 路 UART 独立配置（你随便改引脚）
+#     servo1 = GdcServo(uart_num=1, tx=20, rx=21)
+#     servo2 = GdcServo(uart_num=2, tx=22, rx=23)
+#     servo3 = GdcServo(uart_num=3, tx=12, rx=13)
+#     servo4 = GdcServo(uart_num=4, tx=26, rx=27)
 
-    # 统一使用 ID1（你所有舵机都是 ID1 即可）
-    sid = 1
+#     # 统一使用 ID1（你所有舵机都是 ID1 即可）
+#     sid = 1
 
-    servo1.set_torque(sid, TORQUE_DAMPING)
-    servo2.set_torque(sid, TORQUE_DAMPING)
-    servo3.set_torque(sid, TORQUE_DAMPING)
-    servo4.set_torque(sid, TORQUE_DAMPING)
-    time.sleep_ms(200)
+#     servo1.set_torque(sid, TORQUE_DAMPING)
+#     servo2.set_torque(sid, TORQUE_DAMPING)
+#     servo3.set_torque(sid, TORQUE_DAMPING)
+#     servo4.set_torque(sid, TORQUE_DAMPING)
+#     time.sleep_ms(200)
 
-    # ========== 初始化：全部锁定 ==========
-    servo1.set_torque(sid, TORQUE_LOCKED)
-    servo2.move_angle(sid,-102.4,500)
-    servo2.set_torque(sid, TORQUE_LOCKED)
-    servo3.set_torque(sid, TORQUE_LOCKED)
-    servo4.set_torque(sid, TORQUE_LOCKED)
-    time.sleep_ms(200)
+#     # ========== 初始化：全部锁定 ==========
+#     servo1.set_torque(sid, TORQUE_LOCKED)
+#     servo2.move_angle(sid,-102.4,500)
+#     servo2.set_torque(sid, TORQUE_LOCKED)
+#     servo3.set_torque(sid, TORQUE_LOCKED)
+#     servo4.set_torque(sid, TORQUE_LOCKED)
+#     time.sleep_ms(200)
 
-    # ========== 2 号、3 号：锁定不动 ==========
-    print("\n✅ 2号、3号舵机已锁定，保持不动")
+#     # ========== 2 号、3 号：锁定不动 ==========
+#     print("\n✅ 2号、3号舵机已锁定，保持不动")
     
-    # ========== 1 号：40° → 18° 不动 ==========
-    print("\n✅ 1号舵机：40° → 18°")
-    servo1.move_angle(sid, -40, 600)
-    time.sleep_ms(800)
-    servo1.move_angle(sid, -15, 600)
-    time.sleep_ms(800)
+#     # ========== 1 号：40° → 18° 不动 ==========
+#     print("\n✅ 1号舵机：40° → 18°")
+#     servo1.move_angle(sid, -40, 600)
+#     time.sleep_ms(800)
+#     servo1.move_angle(sid, -15, 600)
+#     time.sleep_ms(800)
 
-    # ========== 4 号：70° → 0° → 停10秒 → 归位 70° ==========
-    print("\n✅ 4号舵机：69° → 0°")
-    servo4.move_angle(sid, 69, 800)
-    time.sleep_ms(800)
-    servo4.move_angle(sid, -10, 1600)
-    time.sleep_ms(800)
+#     # ========== 4 号：70° → 0° → 停10秒 → 归位 70° ==========
+#     print("\n✅ 4号舵机：69° → 0°")
+#     servo4.move_angle(sid, 69, 800)
+#     time.sleep_ms(800)
+#     servo4.move_angle(sid, -10, 1600)
+#     time.sleep_ms(800)
 
-    print("⏰ 4号舵机停留 10 秒...")
-    time.sleep(10)
+#     print("⏰ 4号舵机停留 10 秒...")
+#     time.sleep(10)
 
-    print("🔄 4号舵机归位 69°")
-    servo4.move_angle(sid, 69, 1500)
-    time.sleep_ms(1000)
+#     print("🔄 4号舵机归位 69°")
+#     servo4.move_angle(sid, 69, 1500)
+#     time.sleep_ms(1000)
 
-    # ========== 实时显示 4 路角度 ==========
-    print("\n--- 所有动作完成，开始实时监控角度 ---\n")
-    while True:
-        a1 = servo1.read_angle(sid)
-        a2 = servo2.read_angle(sid)
-        a3 = servo3.read_angle(sid)
-        a4 = servo4.read_angle(sid)
+#     # ========== 实时显示 4 路角度 ==========
+#     print("\n--- 所有动作完成，开始实时监控角度 ---\n")
+#     while True:
+#         a1 = servo1.read_angle(sid)
+#         a2 = servo2.read_angle(sid)
+#         a3 = servo3.read_angle(sid)
+#         a4 = servo4.read_angle(sid)
 
-        print(f"📌 1号:{a1:.1f}°  2号:{a2:.1f}°  3号:{a3:.1f}°  4号:{a4:.1f}°")
-        time.sleep_ms(800)
+#         print(f"📌 1号:{a1:.1f}°  2号:{a2:.1f}°  3号:{a3:.1f}°  4号:{a4:.1f}°")
+#         time.sleep_ms(800)
 
 # ==================================================================================
         # 转动
@@ -418,6 +426,6 @@ def main():
 #             time.sleep_ms(500)
 
 
-# 运行
-if __name__ == "__main__":
-    main()
+# # 运行
+# if __name__ == "__main__":
+#     main()

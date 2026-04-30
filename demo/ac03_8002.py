@@ -1,3 +1,10 @@
+"""
+demo/ac03_8002.py
+
+有源/无源蜂鸣器 PWM 音乐播放
+支持 简谱播放
+GPIO 可自由指定
+"""
 from machine import Pin, PWM
 from time import sleep
 
@@ -64,25 +71,38 @@ durt = [
     1.5, 0.5, 2,
 ]
 
+class Buzzer:
+    def __init__(self, gpio=22):
+        """初始化蜂鸣器，可指定GPIO"""
+        self.pwm = PWM(Pin(gpio), freq=1000, duty=0)
 
-pwm = PWM(Pin(6), freq=1000, duty=0) 
+    def play_song(self):
+        """播放完整音乐"""
+        print("播放音乐...")
+        length = len(tune)
+        for i in range(length):
+            freq = tune[i]
+            duration = durt[i]
+            
+            if freq == 0:
+                self.pwm.duty(0)
+            else:
+                self.pwm.freq(freq)
+                self.pwm.duty(20)
+            
+            sleep(duration * 0.5)
+            self.pwm.duty(0)
+            sleep(0.02)
+        print("播放完成")
 
-def play_song():
-    length = len(tune)
-    for i in range(length):
-        freq = tune[i]
-        duration = durt[i]
-        
-        if freq == 0:
-            pwm.duty(0)
-        else:
-            pwm.freq(freq)
-            pwm.duty(20)
-        
-        sleep(duration * 0.5)
-        pwm.duty(0)
-        sleep(0.02)
+    def stop(self):
+        """停止播放"""
+        self.pwm.duty(0)
 
-print("播放音乐...")
-play_song()
-print("播放完成")
+# 测试函数
+def main():
+    buzzer = Buzzer(gpio=22)
+    buzzer.play_song()
+
+if __name__ == "__main__":
+    main()

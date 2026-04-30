@@ -88,7 +88,10 @@ make upload-script PORT=/dev/ttyACM0 SCRIPT_FILE=foo.py
 
 #其他上传方法
 mpremote cp led.py :led.py
+mpremote cp demo/ac05_servo_test.py :demo/ac05_servo_test.py
 mpremote cp demo/ss04_TOF_URAT.py :demo/ss04_TOF_URAT.py
+mpremote cp demo/ss05_aht20.py :demo/ss05_aht20.py
+
 mpremote cp main.py :main.py
 
 #添加目录
@@ -96,7 +99,7 @@ mpremote mkdir :demo
 
 #查看文件
 import os
-os.listdir('drivers')
+os.listdir('demo')
 
 #删除文件
 mpremote rm demo/st7789.py

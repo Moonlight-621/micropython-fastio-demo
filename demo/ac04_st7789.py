@@ -1,3 +1,17 @@
+"""
+demo/ac04_st7789.py
+
+ST7789 TFT电子屏幕 测试 
+ESP32 MicroPython 版本
+
+硬件连接:
+   - TFT_DC    # Data/Command 控制引脚
+   - TFT_RST   # Reset 引脚 
+   - TFT_MOSI  # SPI MOSI 接屏幕的 sda
+   - TFT_SCLK  # SPI SCK 接 scl
+   - TFT_CS    # Chip Select (片选) ，硬件没有，传 -1
+
+"""
 from machine import Pin
 import time
 
