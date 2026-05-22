@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>传感器实时仪表盘</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family: Arial, sans-serif; }
+        body { background:#121212; color:#fff; padding:20px; }
+        .container { max-width:1400px; margin:0 auto; }
+        .title { text-align:center; color:#0cf; margin:20px 0; font-size:32px; }
+        
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap:18px;
+            margin-bottom:30px;
+        }
+        .card {
+            background:#1e1e1e;
+            padding:22px;
+            border-radius:16px;
+            border: 2px solid #0cf;
+        }
+        .card h3 { color:#ccc; font-size:16px; margin-bottom:10px; }
+        .card .val { font-size:34px; font-weight:bold; margin-bottom:10px; }
+
+        .tof { color:#00ff2a; }
+        .temp { color:#ff9c07; }
+        .humi { color:#00bfff; }
+        .obj { color:#ff3838; }
+        .volt { color:#f500ff; }
+
+        .charts {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap:20px;
+        }
+        .chart-box {
+            background:#1e1e1e;
+            padding:20px;
+            border-radius:16px;
+            border:2px solid #0cf;
+        }
+        .chart-box h3 {
+            color:#0cf;
+            margin-bottom:15px;
+            font-size:18px;
+        }
+        canvas { width:100% !important; height:260px !important; }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1 class="title">📟 传感器实时仪表盘</h1>
+
+        <div class="cards">
+            <div class="card">
+                <h3>📏 激光测距</h3>
+                <div class="val tof" id="tof">0 mm</div>
+            </div>
+            <div class="card">
+                <h3>🌡 环境温度</h3>
+                <div class="val temp" id="temp">0.0 °C</div>
+            </div>
+            <div class="card">
+                <h3>💧 相对湿度</h3>
+                <div class="val humi" id="humi">0.0 %RH</div>
+            </div>
+            <div class="card">
+                <h3>🔥 物体温度</h3>
+                <div class="val obj" id="obj">0.0 °C</div>
+            </div>
+            <div class="card">
+                <h3>⚡ 系统电压</h3>
+                <div class="val volt" id="volt">0.00 V</div>
+            </div>
+        </div>
+
+        <div class="charts">
+            <div class="chart-box">
+                <h3>📏 激光测距实时曲线</h3>
+                <canvas id="tofChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>💧 湿度实时曲线</h3>
+                <canvas id="humiChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>🔥 物体温度曲线</h3>
+                <canvas id="objChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>⚡ 电压实时曲线</h3>
+                <canvas id="voltChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const maxPoints = 50;
+        const labels = Array(maxPoints).fill('');
+
+        function createChart(id, label, color, min, max) {
+            const ctx = document.getElementById(id).getContext('2d');
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: label,
+                        data: Array(maxPoints).fill(null),
+                        borderColor: color,
+                        borderWidth: 2,
+                        tension: 0.3,
+                        fill: false,
+                        pointRadius: 0.5,  // 超级小的点
+                        pointBackgroundColor: color,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    animation: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { 
+                            min: min, 
+                            max: max, 
+                            grid: { color: '#333' } 
+                        },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // 你要的刻度范围
+        const tofChart  = createChart('tofChart',  '激光测距', '#00ff2a', 0, 250);
+        const humiChart = createChart('humiChart', '湿度', '#00bfff', 0, 100);
+        const objChart  = createChart('objChart',  '物体温度', '#ff3838', 10, 50);
+        const voltChart = createChart('voltChart', '电压', '#f500ff', 0, 5);
+
+        function addData(chart, value) {
+            chart.data.datasets[0].data.push(value);
+            chart.data.datasets[0].data.shift();
+            chart.update();
+        }
+
+        async function update() {
+            try {
+                const res = await fetch("/data");
+                const d = await res.json();
+
+                document.getElementById("tof").innerText = d.tof_dist + " mm";
+                document.getElementById("temp").innerText = d.amb_temp + " °C";
+                document.getElementById("humi").innerText = d.humidity + " %RH";
+                document.getElementById("obj").innerText = d.obj_temp + " °C";
+                document.getElementById("volt").innerText = d.voltage + " V";
+
+                addData(tofChart, d.tof_dist);
+                addData(humiChart, d.humidity);
+                addData(objChart, d.obj_temp);
+                addData(voltChart, d.voltage);
+
+            } catch (e) {}
+        }
+
+        setInterval(update, 150);
+    </script>
+</body>
+</html>
+
+
+
+
+
+<!-- <!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>传感器实时仪表盘 - 高级图表版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family: Arial, sans-serif; }
+        body { background:#121212; color:#fff; padding:20px; }
+        .container { max-width:1400px; margin:0 auto; }
+        .title { text-align:center; color:#0cf; margin:20px 0; font-size:32px; }
+        
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap:18px;
+            margin-bottom:30px;
+        }
+        .card {
+            background:#1e1e1e;
+            padding:22px;
+            border-radius:16px;
+            border: 2px solid #0cf;
+        }
+        .card h3 { color:#ccc; font-size:16px; margin-bottom:10px; }
+        .card .val { font-size:34px; font-weight:bold; margin-bottom:10px; }
+
+        .tof { color:#00ff2a; }
+        .temp { color:#ff9c07; }
+        .humi { color:#00bfff; }
+        .obj { color:#ff3838; }
+        .volt { color:#f500ff; }
+
+        .charts {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap:20px;
+        }
+        .chart-box {
+            background:#1e1e1e;
+            padding:20px;
+            border-radius:16px;
+            border:2px solid #0cf;
+        }
+        .chart-box h3 {
+            color:#0cf;
+            margin-bottom:15px;
+            font-size:18px;
+        }
+        canvas { width:100% !important; height:260px !important; }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1 class="title">📟 传感器实时仪表盘（图表版）</h1>
+
+        <div class="cards">
+            <div class="card">
+                <h3>📏 激光测距</h3>
+                <div class="val tof" id="tof">0 mm</div>
+            </div>
+            <div class="card">
+                <h3>🌡 环境温度</h3>
+                <div class="val temp" id="temp">0.0 °C</div>
+            </div>
+            <div class="card">
+                <h3>💧 相对湿度</h3>
+                <div class="val humi" id="humi">0.0 %RH</div>
+            </div>
+            <div class="card">
+                <h3>🔥 物体温度</h3>
+                <div class="val obj" id="obj">0.0 °C</div>
+            </div>
+            <div class="card">
+                <h3>⚡ 系统电压</h3>
+                <div class="val volt" id="volt">0.00 V</div>
+            </div>
+        </div>
+
+        <div class="charts">
+            <div class="chart-box">
+                <h3>🌡 温度实时曲线</h3>
+                <canvas id="tempChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>💧 湿度实时曲线</h3>
+                <canvas id="humiChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>🔥 物体温度曲线</h3>
+                <canvas id="objChart"></canvas>
+            </div>
+            <div class="chart-box">
+                <h3>⚡ 电压实时曲线</h3>
+                <canvas id="voltChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const maxPoints = 50;
+        const labels = Array(maxPoints).fill('');
+
+        function createChart(id, label, color, min, max) {
+            const ctx = document.getElementById(id).getContext('2d');
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: label,
+                        data: Array(maxPoints).fill(null),
+                        borderColor: color,
+                        backgroundColor: color + '33',
+                        borderWidth: 3,
+                        tension: 0.4,
+                        fill: true,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    animation: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { min: min, max: max, grid: { color: '#333' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        const tempChart = createChart('tempChart', '环境温度', '#ff9c07', 0, 50);
+        const humiChart = createChart('humiChart', '湿度', '#00bfff', 0, 100);
+        const objChart  = createChart('objChart',  '物体温度', '#ff3838', 0, 50);
+        const voltChart = createChart('voltChart', '电压', '#f500ff', 0, 3.5);
+
+        function addData(chart, value) {
+            chart.data.datasets[0].data.push(value);
+            chart.data.datasets[0].data.shift();
+            chart.update();
+        }
+
+        async function update() {
+            try {
+                // 统一请求后端接口
+                const res = await fetch("/data");
+                const d = await res.json();
+
+                document.getElementById("tof").innerText = d.tof_dist + " mm";
+                document.getElementById("temp").innerText = d.amb_temp + " °C";
+                document.getElementById("humi").innerText = d.humidity + " %RH";
+                document.getElementById("obj").innerText = d.obj_temp + " °C";
+                document.getElementById("volt").innerText = d.voltage + " V";
+
+                addData(tempChart, d.amb_temp);
+                addData(humiChart, d.humidity);
+                addData(objChart, d.obj_temp);
+                addData(voltChart, d.voltage);
+            } catch (e) {
+                console.log("数据获取异常",e);
+            }
+        }
+
+        setInterval(update, 150);
+    </script>
+</body>
+</html> -->
+
+
+
+
+
+
+
+
+<!-- <!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>传感器实时仪表盘</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family: Arial; }
+        body { background:#121212; color:#fff; padding:30px; }
+        .container { max-width:1000px; margin:auto; }
+        .title { text-align:center; color:#0cf; margin-bottom:30px; font-size:28px; }
+        
+        .cards { display:grid; grid-template-columns: repeat(2, 1fr); gap:20px; }
+        .card { background:#1e1e1e; padding:25px; border-radius:16px; border:2px solid #0cf; }
+        .card h3 { color:#aaa; font-size:16px; margin-bottom:10px; }
+        .card .val { font-size:32px; font-weight:bold; color:#0f0; margin-bottom:10px; }
+        
+        .card-tof .val { color:#0f0; }
+        .card-temp .val { color:#ff9100; }
+        .card-humi .val { color:#00bfff; }
+        .card-obj .val { color:#ff4444; }
+        .card-volt .val { color:#ff00ff; }
+        
+        .progress { height:10px; background:#333; border-radius:5px; overflow:hidden; }
+        .progress .bar { height:100%; background:#0cf; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">📟 传感器实时仪表盘</h1>
+        <div class="cards">
+            <div class="card card-tof">
+                <h3>📏 激光测距</h3>
+                <div class="val" id="tof">0</div>
+                <div class="progress"><div class="bar" id="tof_bar" style="width:0%"></div></div>
+            </div>
+            <div class="card card-temp">
+                <h3>🌡 环境温度</h3>
+                <div class="val" id="temp">0.0</div>
+                <div class="progress"><div class="bar" id="temp_bar" style="width:0%"></div></div>
+            </div>
+            <div class="card card-humi">
+                <h3>💧 相对湿度</h3>
+                <div class="val" id="humi">0.0</div>
+                <div class="progress"><div class="bar" id="humi_bar" style="width:0%"></div></div>
+            </div>
+            <div class="card card-obj">
+                <h3>🔥 物体温度</h3>
+                <div class="val" id="obj">0.0</div>
+                <div class="progress"><div class="bar" id="obj_bar" style="width:0%"></div></div>
+            </div>
+            <div class="card card-volt">
+                <h3>⚡ 压力电压</h3>
+                <div class="val" id="volt">0.00</div>
+                <div class="progress"><div class="bar" id="volt_bar" style="width:0%"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function update() {
+            try {
+                let res = await fetch("data.json?" + Math.random());
+                let d = await res.json();
+
+                document.getElementById("tof").innerText = d.tof_dist + " mm";
+                document.getElementById("temp").innerText = d.amb_temp + " °C";
+                document.getElementById("humi").innerText = d.humidity + " %RH";
+                document.getElementById("obj").innerText = d.obj_temp + " °C";
+                document.getElementById("volt").innerText = d.voltage + " V";
+
+                document.getElementById("tof_bar").style.width = (d.tof_dist / 500 * 100) + "%";
+                document.getElementById("temp_bar").style.width = (d.amb_temp / 50 * 100) + "%";
+                document.getElementById("humi_bar").style.width = d.humidity + "%";
+                document.getElementById("obj_bar").style.width = (d.obj_temp / 50 * 100) + "%";
+                document.getElementById("volt_bar").style.width = (d.voltage / 3.3 * 100) + "%";
+            } catch(e) {}
+        }
+        setInterval(update, 100);
+    </script>
+</body>
+</html> -->

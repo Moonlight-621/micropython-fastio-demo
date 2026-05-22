@@ -1,104 +1,211 @@
-# import demo.ss04_TOF_URAT as a
-
-# a.main()
-
 """
-扫描i2c设备
+第一版 v1.0
+
 """
 # import time
-# from machine import I2C, Pin
-# # 只打印 10 次就停止，不会卡死串口
-# i2c = I2C(0, scl=Pin(9),sda=Pin(10),freq=100000)
+# import json
+# from demo.ac05_servo_test import GdcServo, TORQUE_LOCKED, TORQUE_DAMPING
 
-# for i in range(30):
-#     print(f"Hello World! {i}")
-#     time.sleep(2)
-#     print("I2C 设备地址：", i2c.scan())
-#     time.sleep(1)
+# time.sleep(3)
+# # ==================== 配置 ====================
+# SID = 1
+# RECORD_MS = 70          # 录制采样间隔
+# SMOOTH_LEVEL = 7        # 平滑等级（越高越丝滑）
+# DEFAULT_MOVE_TIME = 450 # 统一顺滑运动时间
+# TRACK_FILE = "arm_track.json"
 
-"""
-测试舵机
-"""
-# import time
-# from demo.ac05_servo_test import GdcServo,TORQUE_LOCKED
-# def main():
-#     time.sleep_ms(2000)
-#     print("=== 高德诚舵机控制器 ESP32-P4 ===")
-    
-#     # # 想改就直接改数字！
-#     servo1 = GdcServo(uart_num=1, tx=4, rx=3)
-#     servo2 = GdcServo(uart_num=2, tx=2, rx=1)
-#     servo3 = GdcServo(uart_num=3, tx=5, rx=8)
-#     servo4 = GdcServo(uart_num=4, tx=7, rx=6)
+# # 舵机
+# servo1 = GdcServo(uart_num=1, tx=4, rx=3)
+# servo2 = GdcServo(uart_num=2, tx=2, rx=1)
+# servo3 = GdcServo(uart_num=3, tx=5, rx=8)
+# servo4 = GdcServo(uart_num=4, tx=7, rx=6)
+# servos = [servo1, servo2, servo3, servo4]
 
-#     time.sleep_ms(2000)
+# track = []
 
-#     # # 1. 循环扫描在线舵机
-#     found1 = servo1.scan(1, 20)
-#     found2 = servo2.scan(1, 20)
-#     found3 = servo3.scan(1, 20)
-#     found4 = servo4.scan(1, 20)
+# # ==================== 模式 ====================
+# def set_damp():
+#     for s in servos:
+#         s.set_torque(SID, TORQUE_DAMPING)
+#     time.sleep_ms(300)
+#     print("✅ 拖拽模式，可手动掰动")
 
-#     # # 2. 打印在线ID
-#     print("在线舵机ID1:", found1)
-#     print("在线舵机ID2:", found2)
-#     print("在线舵机ID3:", found3)
-#     print("在线舵机ID4:", found4)
+# def set_lock():
+#     for s in servos:
+#         s.set_torque(SID, TORQUE_LOCKED)
+#     time.sleep_ms(300)
+#     print("✅ 已锁定")
 
-#     sid1 = found1[0]  # 使用第一个在线舵机
-#     sid2 = found2[0]  # 使用第一个在线舵机
-#     sid3 = found3[0]  # 使用第一个在线舵机
-#     sid4 = found4[0]  # 使用第一个在线舵机
+# # ==================== 读取角度 ====================
+# def read_angles():
+#     a1 = servo1.read_angle(SID) or 0
+#     a2 = servo2.read_angle(SID) or 0
+#     a3 = servo3.read_angle(SID) or 0
+#     a4 = servo4.read_angle(SID) or 0
+#     return round(a1,1), round(a2,1), round(a3,1), round(a4,1)
 
+# # ==================== 录制 ====================
+# def record():
+#     global track
+#     track = []
+#     print("\n==== 开始录制（Ctrl+C 停止）====")
+#     t0 = time.ticks_ms()
+#     try:
+#         while True:
+#             a1,a2,a3,a4 = read_angles()
+#             t = time.ticks_diff(time.ticks_ms(), t0)
+#             track.append((t, a1,a2,a3,a4))
+#             print(f"录制中 | 角度:{a1:5.1f} {a2:5.1f} {a3:5.1f} {a4:5.1f}", end="\r")
+#             time.sleep_ms(RECORD_MS)
+#     except KeyboardInterrupt:
+#         print(f"\n✅ 录制完成：{len(track)} 帧")
+#         with open(TRACK_FILE, "w") as f:
+#             json.dump(track, f)
+#         print("✅ 轨迹已保存")
 
-#     # # 3. 锁定舵机
-    
-#     print("锁定舵机:", sid1)
-#     servo1.set_torque(sid1, TORQUE_LOCKED)
-#     time.sleep_ms(100)
+# # ==================== ✅ 丝滑回放（终极版） ====================
+# def play_smooth():
+#     try:
+#         with open(TRACK_FILE, "r") as f:
+#             track = json.load(f)
+#     except:
+#         print("❌ 未找到轨迹文件")
+#         return
 
-#     print("锁定舵机:", sid2)
-#     servo2.set_torque(sid2, TORQUE_LOCKED)
-#     time.sleep_ms(100)
+#     print(f"\n==== 丝滑回放中 =====")
+#     set_lock()
+#     time.sleep_ms(300)
 
-#     print("锁定舵机:", sid3)
-#     servo3.set_torque(sid3, TORQUE_LOCKED)
-#     time.sleep_ms(100)
+#     # 关键：每隔几帧取一个点，大幅减少指令，彻底不卡
+#     key_frames = track[::SMOOTH_LEVEL]
 
-#     print("锁定舵机:", sid4)
-#     servo4.set_torque(sid4, TORQUE_LOCKED)
-#     time.sleep_ms(100)
+#     for idx, (t, a1,a2,a3,a4) in enumerate(key_frames):
+#         # 四轴同步运动，统一给足运动时间
+#         servo1.move_angle(SID, a1, DEFAULT_MOVE_TIME)
+#         servo2.move_angle(SID, a2, DEFAULT_MOVE_TIME)
+#         servo3.move_angle(SID, a3, DEFAULT_MOVE_TIME)
+#         servo4.move_angle(SID, a4, DEFAULT_MOVE_TIME)
+        
+#         time.sleep_ms(DEFAULT_MOVE_TIME + 50)  # 等舵机完全到位
+#         print(f"回放 {idx+1}/{len(key_frames)}", end="\r")
 
-#     # # 4. 循环实时读取当前角度
-#     print(f"--- 开始实时读取 ID 角度 ---\n")
+#     print("\n✅ 回放完成！超级丝滑！")
+
+# # ==================== 菜单 ====================
+# def menu():
 #     while True:
-#         angle = servo1.read_angle(sid1)  # 读取角度
-#         if angle is not None:
-#             print(f"📌 舵机[1]角度：{angle:.1f} °")
-#         else:
-#             print("⚠️  读取角度失败")
-#         time.sleep_ms(1000)  
-
-#         angle = servo2.read_angle(sid2)  # 读取角度
-#         if angle is not None:
-#             print(f"📌 舵机[2]角度：{angle:.1f} °")
-#         else:
-#             print("⚠️  读取角度失败")
-#         time.sleep_ms(1000)  
-
-#         angle = servo3.read_angle(sid3)  # 读取角度
-#         if angle is not None:
-#             print(f"📌 舵机[3]角度：{angle:.1f} °")
-#         else:
-#             print("⚠️  读取角度失败")
-#         time.sleep_ms(1000)  
-
-#         angle = servo4.read_angle(sid4)  # 读取角度
-#         if angle is not None:
-#             print(f"📌 舵机[4]角度：{angle:.1f} °")
-#         else:
-#             print("⚠️  读取角度失败")
-#         time.sleep_ms(1000) 
+#         print("\n===== 机械臂 丝滑示教系统 =====")
+#         print("1 - 进入拖拽模式")
+#         print("2 - 开始录制动作")
+#         print("3 - 丝滑回放动作 ✨")
+#         print("4 - 锁定机械臂")
+#         print("0 - 退出")
+#         cmd = input(">>> 选择：")
+#         if cmd == "1": set_damp()
+#         elif cmd == "2": record()
+#         elif cmd == "3": play_smooth()
+#         elif cmd == "4": set_lock()
+#         elif cmd == "0":
+#             set_lock()
+#             print("👋 退出")
+#             break
 
 # if __name__ == "__main__":
-#     main()
+#     menu()
+
+
+
+
+
+
+"""
+多传感器集成主程序
+串口规范输出 供上位机可视化
+"""
+from machine import Pin, I2C, UART, ADC, WDT
+import time
+import json
+
+# 导入模块
+from demo.ss05_aht20 import AHT20
+from demo.ss07_mlx90614esf import MLX90614
+from demo.ss04_TOF_URAT import TOF_Sense
+from demo.ss02_eskin import eskin
+from demo.ac02_led import WS2812
+from demo.colors import *
+
+# 硬件配置
+I2C0_SDA = 27
+I2C0_SCL = 26
+
+I2C1_SDA = 21
+I2C1_SCL = 20
+
+TOF_TX = 12
+TOF_RX = 13
+
+ESKIN_PIN = 50
+LED_PIN = 23
+
+# 初始化
+print("=== 系统初始化 ===")
+i2c0 = I2C(0, sda=Pin(I2C0_SDA), scl=Pin(I2C0_SCL), freq=100000)
+i2c1 = I2C(1, sda=Pin(I2C1_SDA), scl=Pin(I2C1_SCL), freq=100000)
+
+mlx90614 = MLX90614(i2c0)
+tof = TOF_Sense(921600, TOF_TX, TOF_RX)
+eskin_s = eskin(ESKIN_PIN)
+led = WS2812(LED_PIN, 1)
+aht = AHT20(i2c1)
+led.off()
+wdt = WDT(timeout=5000)
+print("=== 初始化完成 ===")
+
+def main():
+    led.set_color(0, 0, 255)
+    time.sleep_ms(800)
+    led.off()
+
+    while True:
+        wdt.feed()
+        # 读取TOF
+        tof_valid = tof.TOF_Active_Decoding()
+        dist = tof.TOF_distance if tof_valid else 0
+
+        # 读取红外温度
+        try:
+            obj_temp = mlx90614.read_object()
+        except:
+            obj_temp = 0
+
+        # 读取压力电压
+        try:
+            volt = eskin_s.read_voltage()
+        except:
+            volt = 0
+
+        # 读取温湿度
+        try:
+            temp, humi = aht.read()
+        except:
+            temp, humi = 0, 0
+
+        # JSON格式串口输出
+        data = {
+            "tof_dist": dist,
+            "amb_temp": temp,
+            "humidity": humi,
+            "obj_temp": obj_temp,
+            "voltage": volt
+        }
+        print(json.dumps(data))
+
+        # 彩灯提示
+        led.set_color(0, 255, 0)
+        time.sleep_ms(40)
+        led.off()
+        time.sleep_ms(100)
+
+if __name__ == "__main__":
+    main()
+

@@ -18,172 +18,237 @@ ESP32 MicroPython 版本
   仅把全局变量移入类内部，避免多传感器时序冲突
   原有解码逻辑、打印、帧结构完全不变
 """
+from machine import UART
+from time import sleep
 
-from machine import UART   # 导入串口模块
-from time import sleep     # 导入延时函数
-
-# 帧头、功能码常量定义
-TOF_FRAME_HEADER = 0x57    # 数据帧头标识
-TOF_FUNCTION_MARK = 0x00  # 功能码标识
+TOF_FRAME_HEADER = 0x57
+TOF_FUNCTION_MARK = 0x00
 
 class TOF_Sense():
     def __init__(self, baud=921600, TOF_TX=12, TOF_RX=13):
-        """
-        初始化TOF串口与缓存变量
-        :param baud: 串口波特率
-        :param TOF_TX: 模块TX接ESP32 RX
-        :param TOF_RX: 模块RX接ESP32 TX
-        """
-        # 解码后数据存放（改为类内变量，不占用全局）
-        self.TOF_system_time = 0      # 模块上电运行时间 ms
-        self.TOF_distance = 0         # 测距距离 mm
-        self.TOF_status = 0           # 距离状态 0无效 1有效
-        self.TOF_signal_strength = 0  # 信号强度
-        self.TOF_range_precision = 0  # 重复测距精度
+        self.TOF_system_time = 0
+        self.TOF_distance = 0
+        self.TOF_status = 0
+        self.TOF_signal_strength = 0
+        self.TOF_range_precision = 0
         
-        self.TOF_rx_data = [0] * 16   # 接收帧缓冲区 固定16字节
-        self.TOF_tx_data = [0x57,0x10,0xff,0xff,0x00,0xff,0xff,0x63]  # 查询指令帧
-
-        self.TOF_peek = 0     # 临时存放单字节接收数据
-        self.count_i = 0      # 接收字节计数下标
-        self.check_sum = 0    # 帧校验和
+        self.TOF_rx_data = [0] * 16
+        self.TOF_peek = 0
+        self.count_i = 0
+        self.check_sum = 0
         
-        # 初始化UART1
-        self.ser = UART(1, baudrate=baud, tx=TOF_TX, rx=TOF_RX)
-        # 清空串口残留缓存
-        while self.ser.read() != None:
-            sleep(0.001)
+        self.ser = UART(1, baudrate=baud, tx=TOF_TX, rx=TOF_RX, timeout=10)
+        self.ser.read()  # 清空一次
 
     def TOF_Active_Decoding(self):
-        """
-        主动上报模式解码
-        传感器自动往外发帧，本函数循环接收、校验、解析距离数据
-        """
-        # 判断串口是否有收到数据
-        if self.ser.any() > 0:
-            # 读取1个字节转成整型
-            self.TOF_peek = ord(self.ser.read(1))
-            
-            # 检测到帧头，重置接收下标
+        data_available = self.ser.any()
+        if data_available == 0:
+            return False  # 无数据，直接返回，不打印
+
+        while self.ser.any():
+            self.TOF_peek = self.ser.read(1)[0]
+
             if self.TOF_peek == TOF_FRAME_HEADER:
                 self.count_i = 0
-                self.TOF_rx_data[self.count_i] = self.TOF_peek
-            else:
-                # 非帧头，依次存入缓冲区
-                self.TOF_rx_data[self.count_i] = self.TOF_peek
-
-            # 下标自增
+            self.TOF_rx_data[self.count_i] = self.TOF_peek
             self.count_i += 1
 
-            # 收满16字节一帧，开始解码校验
-            if self.count_i > 15:
+            if self.count_i >= 16:
                 self.count_i = 0
-                # 计算前15字节累加和，取低8位
-                for i in range(0,15):
+                self.check_sum = 0
+                for i in range(15):
                     self.check_sum = (self.check_sum + self.TOF_rx_data[i]) & 0xFF
 
-                # 帧头、功能码、校验和都正确才解析
                 if (self.TOF_rx_data[0] == TOF_FRAME_HEADER and
                     self.TOF_rx_data[1] == TOF_FUNCTION_MARK and
                     self.check_sum == self.TOF_rx_data[15]):
 
-                    print("TOF id is: "+ str(self.TOF_rx_data[3]))
-
-                    # 4字节系统时间拼接
                     self.TOF_system_time = self.TOF_rx_data[4] | self.TOF_rx_data[5]<<8 | self.TOF_rx_data[6]<<16 | self.TOF_rx_data[7]<<24
-                    print("TOF system time is: "+str(self.TOF_system_time)+'ms')
-
-                    # 3字节距离拼接 单位mm
-                    self.TOF_distance = (self.TOF_rx_data[8]) | (self.TOF_rx_data[9]<<8) | (self.TOF_rx_data[10]<<16)
-                    print("TOF distance is: "+str(self.TOF_distance)+'mm')
-
-                    # 距离状态
+                    self.TOF_distance = self.TOF_rx_data[8] | self.TOF_rx_data[9]<<8 | self.TOF_rx_data[10]<<16
                     self.TOF_status = self.TOF_rx_data[11]
-                    print("TOF status is: "+str(self.TOF_status))
-
-                    # 2字节信号强度
                     self.TOF_signal_strength = self.TOF_rx_data[12] | self.TOF_rx_data[13]<<8
-                    print("TOF signal strength is: "+str(self.TOF_signal_strength))
-
-                    # 测距精度
                     self.TOF_range_precision = self.TOF_rx_data[14]
-                    print("TOF range precision is: "+str(self.TOF_range_precision))
-                    
-                    print("")
-                    # 解析完清空串口残留数据
-                    while self.ser.read() != None:
-                        sleep(0.001)
+                    return True
                 else:
-                    # 校验失败提示
-                    print("Verification failed.")
-            # 清空本次校验和，准备下一帧
-            self.check_sum = 0
-        else:
-            # 串口暂无数据
-            print("The serial port does not receive data.")
+                    return False
+        return False
 
-    def TOF_Inquire_Decoding(self, id):
-        """
-        查询模式：主动发指令询问传感器数据
-        :param id: 要查询的设备ID
-        """
-        # 填充查询ID、更新校验和
-        self.TOF_tx_data[4] = id
-        self.TOF_tx_data[7] = id + 0x63
 
-        # 清空串口接收缓存
-        while self.ser.read() != None:
-            sleep(0.001)
-        # 发送查询指令
-        self.ser.write(bytearray(self.TOF_tx_data))
-        sleep(0.015)  # 等待模块应答
-        # 读取一帧16字节
-        self.TOF_rx_data = list(self.ser.read(16))
 
-        # 计算校验和
-        for i in range(0,15):
-            self.check_sum = (self.check_sum + self.TOF_rx_data[i]) & 0xFF
 
-        # 帧合法则解析打印
-        if (self.TOF_rx_data[0] == TOF_FRAME_HEADER and
-            self.TOF_rx_data[1] == TOF_FUNCTION_MARK and
-            self.check_sum == self.TOF_rx_data[15]):
+# from machine import UART   # 导入串口模块
+# from time import sleep     # 导入延时函数
 
-            print("TOF id is: "+ str(self.TOF_rx_data[3]))
+# # 帧头、功能码常量定义
+# TOF_FRAME_HEADER = 0x57    # 数据帧头标识
+# TOF_FUNCTION_MARK = 0x00  # 功能码标识
 
-            self.TOF_system_time = self.TOF_rx_data[4] | self.TOF_rx_data[5]<<8 | self.TOF_rx_data[6]<<16 | self.TOF_rx_data[7]<<24
-            print("TOF system time is: "+str(self.TOF_system_time)+'ms')
+# class TOF_Sense():
+#     def __init__(self, baud=921600, TOF_TX=12, TOF_RX=13):
+#         """
+#         初始化TOF串口与缓存变量
+#         :param baud: 串口波特率
+#         :param TOF_TX: 模块TX接ESP32 RX
+#         :param TOF_RX: 模块RX接ESP32 TX
+#         """
+#         # 解码后数据存放（改为类内变量，不占用全局）
+#         self.TOF_system_time = 0      # 模块上电运行时间 ms
+#         self.TOF_distance = 0         # 测距距离 mm
+#         self.TOF_status = 0           # 距离状态 0无效 1有效
+#         self.TOF_signal_strength = 0  # 信号强度
+#         self.TOF_range_precision = 0  # 重复测距精度
+        
+#         self.TOF_rx_data = [0] * 16   # 接收帧缓冲区 固定16字节
+#         self.TOF_tx_data = [0x57,0x10,0xff,0xff,0x00,0xff,0xff,0x63]  # 查询指令帧
 
-            self.TOF_distance = (self.TOF_rx_data[8]) | (self.TOF_rx_data[9]<<8) | self.TOF_rx_data[10]<<16
-            print("TOF distance is: "+str(self.TOF_distance)+'mm')
+#         self.TOF_peek = 0     # 临时存放单字节接收数据
+#         self.count_i = 0      # 接收字节计数下标
+#         self.check_sum = 0    # 帧校验和
+        
+#         # 初始化UART1
+#         self.ser = UART(1, baudrate=baud, tx=TOF_TX, rx=TOF_RX)
+#         # 清空串口残留缓存
+#         while self.ser.read() != None:
+#             sleep(0.001)
 
-            self.TOF_status = self.TOF_rx_data[11]
-            print("TOF status is: "+str(self.TOF_status))
-
-            self.TOF_signal_strength = self.TOF_rx_data[12] | self.TOF_rx_data[13]<<8
-            print("TOF signal strength is: "+str(self.TOF_signal_strength))
-
-            self.TOF_range_precision = self.TOF_rx_data[14]
-            print("TOF range precision is: "+str(self.TOF_range_precision))
+#     def TOF_Active_Decoding(self):
+#         """
+#         主动上报模式解码
+#         传感器自动往外发帧，本函数循环接收、校验、解析距离数据
+#         """
+#         # 判断串口是否有收到数据
+#         if self.ser.any() > 0:
+#             # 读取1个字节转成整型
+#             self.TOF_peek = ord(self.ser.read(1))
             
-            print("")
-            # 清空串口残留
-            while self.ser.read() != None:
-                sleep(0.001)
-        else:
-            print("Verification failed.")
-        # 重置校验和
-        self.check_sum = 0
+#             # 检测到帧头，重置接收下标
+#             if self.TOF_peek == TOF_FRAME_HEADER:
+#                 self.count_i = 0
+#                 self.TOF_rx_data[self.count_i] = self.TOF_peek
+#             else:
+#                 # 非帧头，依次存入缓冲区
+#                 self.TOF_rx_data[self.count_i] = self.TOF_peek
 
-# 单独测试入口，保留原版不变
-def main():
-    tof = TOF_Sense()
-    try:
-        while True:
-            tof.TOF_Active_Decoding()    # 主动输出模式
-            sleep(0.02)                  # 50Hz刷新率
-    except KeyboardInterrupt:
-        print("Quit.")
+#             # 下标自增
+#             self.count_i += 1
+
+#             # 收满16字节一帧，开始解码校验
+#             if self.count_i > 15:
+#                 self.count_i = 0
+#                 # 计算前15字节累加和，取低8位
+#                 for i in range(0,15):
+#                     self.check_sum = (self.check_sum + self.TOF_rx_data[i]) & 0xFF
+
+#                 # 帧头、功能码、校验和都正确才解析
+#                 if (self.TOF_rx_data[0] == TOF_FRAME_HEADER and
+#                     self.TOF_rx_data[1] == TOF_FUNCTION_MARK and
+#                     self.check_sum == self.TOF_rx_data[15]):
+
+#                     print("TOF id is: "+ str(self.TOF_rx_data[3]))
+
+#                     # 4字节系统时间拼接
+#                     self.TOF_system_time = self.TOF_rx_data[4] | self.TOF_rx_data[5]<<8 | self.TOF_rx_data[6]<<16 | self.TOF_rx_data[7]<<24
+#                     print("TOF system time is: "+str(self.TOF_system_time)+'ms')
+
+#                     # 3字节距离拼接 单位mm
+#                     self.TOF_distance = (self.TOF_rx_data[8]) | (self.TOF_rx_data[9]<<8) | (self.TOF_rx_data[10]<<16)
+#                     print("TOF distance is: "+str(self.TOF_distance)+'mm')
+
+#                     # 距离状态
+#                     self.TOF_status = self.TOF_rx_data[11]
+#                     print("TOF status is: "+str(self.TOF_status))
+
+#                     # 2字节信号强度
+#                     self.TOF_signal_strength = self.TOF_rx_data[12] | self.TOF_rx_data[13]<<8
+#                     print("TOF signal strength is: "+str(self.TOF_signal_strength))
+
+#                     # 测距精度
+#                     self.TOF_range_precision = self.TOF_rx_data[14]
+#                     print("TOF range precision is: "+str(self.TOF_range_precision))
+                    
+#                     print("")
+#                     # 解析完清空串口残留数据
+#                     while self.ser.read() != None:
+#                         sleep(0.001)
+#                 else:
+#                     # 校验失败提示
+#                     print("Verification failed.")
+#             # 清空本次校验和，准备下一帧
+#             self.check_sum = 0
+#         else:
+#             # 串口暂无数据
+#             print("The serial port does not receive data.")
+
+#     def TOF_Inquire_Decoding(self, id):
+#         """
+#         查询模式：主动发指令询问传感器数据
+#         :param id: 要查询的设备ID
+#         """
+#         # 填充查询ID、更新校验和
+#         self.TOF_tx_data[4] = id
+#         self.TOF_tx_data[7] = id + 0x63
+
+#         # 清空串口接收缓存
+#         while self.ser.read() != None:
+#             sleep(0.001)
+#         # 发送查询指令
+#         self.ser.write(bytearray(self.TOF_tx_data))
+#         sleep(0.015)  # 等待模块应答
+#         # 读取一帧16字节
+#         self.TOF_rx_data = list(self.ser.read(16))
+
+#         # 计算校验和
+#         for i in range(0,15):
+#             self.check_sum = (self.check_sum + self.TOF_rx_data[i]) & 0xFF
+
+#         # 帧合法则解析打印
+#         if (self.TOF_rx_data[0] == TOF_FRAME_HEADER and
+#             self.TOF_rx_data[1] == TOF_FUNCTION_MARK and
+#             self.check_sum == self.TOF_rx_data[15]):
+
+#             print("TOF id is: "+ str(self.TOF_rx_data[3]))
+
+#             self.TOF_system_time = self.TOF_rx_data[4] | self.TOF_rx_data[5]<<8 | self.TOF_rx_data[6]<<16 | self.TOF_rx_data[7]<<24
+#             print("TOF system time is: "+str(self.TOF_system_time)+'ms')
+
+#             self.TOF_distance = (self.TOF_rx_data[8]) | (self.TOF_rx_data[9]<<8) | self.TOF_rx_data[10]<<16
+#             print("TOF distance is: "+str(self.TOF_distance)+'mm')
+
+#             self.TOF_status = self.TOF_rx_data[11]
+#             print("TOF status is: "+str(self.TOF_status))
+
+#             self.TOF_signal_strength = self.TOF_rx_data[12] | self.TOF_rx_data[13]<<8
+#             print("TOF signal strength is: "+str(self.TOF_signal_strength))
+
+#             self.TOF_range_precision = self.TOF_rx_data[14]
+#             print("TOF range precision is: "+str(self.TOF_range_precision))
+            
+#             print("")
+#             # 清空串口残留
+#             while self.ser.read() != None:
+#                 sleep(0.001)
+#         else:
+#             print("Verification failed.")
+#         # 重置校验和
+#         self.check_sum = 0
+
+# # 单独测试入口，保留原版不变
+# def main():
+#     tof = TOF_Sense()
+#     try:
+#         while True:
+#             tof.TOF_Active_Decoding()    # 主动输出模式
+#             sleep(0.02)                  # 50Hz刷新率
+#     except KeyboardInterrupt:
+#         print("Quit.")
+
+
+
+
+
+
+
+
 
 # """
 # demo/ss04_TOF_URAT.py

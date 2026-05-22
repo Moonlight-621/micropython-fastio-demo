@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
 
 echo "=============================="
-echo "  \：创建demo + 上传文件"
+echo "  🔍 自动检测串口..."
 echo "=============================="
 
-# 尝试创建 demo，已存在则忽略
-mpremote mkdir :demo 2>/dev/null
+# 自动找第一个可用串口
+PORT=$(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | head -n 1)
 
-echo "开发板 demo 文件夹已确认"
+if [ -z "$PORT" ]; then
+    echo "❌ 未找到串口设备"
+    exit 1
+fi
 
-# 上传 main
-echo "正在上传 main.py ..."
-mpremote cp main.py :
+echo "✅ 自动选择串口: $PORT"
+echo ""
 
-# 上传 demo 全部
-echo "正在上传 demo 文件夹..."
-mpremote cp -r demo/ :
+echo "=============================="
+echo "  📤 自动上传文件"
+echo "=============================="
+
+# 创建目录
+mpremote connect "$PORT" mkdir :demo 2>/dev/null
+echo "📁 demo 文件夹已确认"
+
+# 上传 main.py
+echo "🚀 上传 main.py ..."
+mpremote connect "$PORT" cp main.py :
+
+# 上传 demo 目录
+echo "📂 上传 demo 文件夹..."
+mpremote connect "$PORT" cp -r demo/ :
 
 echo ""
 echo "=============================="
-echo "  上传完成！"
+echo "  ✅ 上传完成！"
 echo "=============================="
